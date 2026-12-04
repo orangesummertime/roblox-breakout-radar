@@ -1,51 +1,38 @@
-# Undervisited Radar: Rank the Next Roblox Breakout
+# Roblox Breakout Radar
 
-Entry for make.fun bounty
-`u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4` ($500, 15 paid
-places). The program reads one snapshot of Roblox game records per test
-case from `/input/<id>.in` and writes a ranked shortlist of at most 10
-game ids to `/output/<id>.out`.
+Ranks the Roblox games under 25,000 total visits most likely to pass
+100,000 visits within the next 30 days, from a snapshot of each game's
+total visits, favourites, average session length, age, and 14 days of
+daily visits.
 
-## Method
+## How it works
 
-A logistic model fitted on the kit's 12 public practice snapshots (2,325
-eligible games, 68 breakouts). Each eligible game (under 25,000 total
-visits) gets a breakout probability from 14 features: spike-robust recent
-level (median of the last 3 / 7 non-zero daily visits), log-linear growth
-slopes over the whole window and the last 7 days with one-day spikes
-dropped, favourites / visits, average session length, log age, log total
-visits, growth over the window, zero-day count, spike ratio, the week's
-platform drift, and two interactions. The fitted weights live in
-`main.py`; the model was built and checked against the practice
-snapshots with the kit's own checker.
+Each eligible game gets a breakout probability from a logistic model over
+14 features: the recent level of daily visits (last 3 and last 7 days),
+the growth slope of log daily visits over the whole window and over the
+last 7 days (with one-day spike days removed), the share of visits that
+became favourites, average session length, age, total size, the change
+from the first days to the last days, the number of zero days, the peak
+day relative to the recent level, the platform-wide drift of the snapshot,
+and two interactions (growth × level, and level − size). The fitted
+coefficients live in `weights.json` and are loaded at run time.
 
-## Week kind
+A week gate handles dead weeks: when a snapshot has at least 100 games,
+the platform drift is below 1.07, and the median game is shrinking
+(last-7 / first-7 ratio below 0.91), the program answers with an empty
+list, because in such weeks nothing breaks out and only an empty list
+scores. Otherwise it returns the eligible games with probability at
+least 0.10, highest first, up to 10; if none reach 0.10 it returns the
+single most likely game, since an empty list scores 0 on a breakout week.
 
-Some weeks nothing breaks out, and only an empty list scores there. The
-practice weeks show it in the platform signals: total drift (last 7 days
-over first 7) is 0.98-1.06 on no-breakout weeks vs 1.09-1.70 on breakout
-weeks, and the median per-game 7-day ratio is 0.86-0.89 vs 0.95-1.30.
-On a full snapshot (100+ games) where both signals sit below their gaps
-(drift < 1.07 and median ratio < 0.91) the answer is the empty list.
-
-## Picks
-
-Otherwise the eligible games with breakout probability >= 0.10 are
-ranked first, up to 10 (extra wrong picks dilute the score). If no game
-clears the floor, the single most likely game is picked instead: an
-empty list scores 0 on a breakout week, one pick might score.
-
-## Local score
-
-52 / 100 dev points on the kit's 13 public examples (mean case score
-0.586): the brief's example plus 3 practice weeks pass at their bars,
-and all 3 no-breakout practice weeks are correctly answered empty.
-
-## Run
+## Running it
 
 ```sh
-python3 main.py   # reads $MAKEFUN_INPUT_DIR (default /input),
-                  # writes $MAKEFUN_OUTPUT_DIR (default /output)
+MAKEFUN_INPUT_DIR=/path/to/inputs MAKEFUN_OUTPUT_DIR=/path/to/outputs \
+  python3 main.py
 ```
 
-Pure Python 3 standard library, deterministic, no network.
+It reads every `*.in` file in the input directory and writes one `*.out`
+file per case, `{"ranked": ["g123", ...]}`. Pure Python 3 standard
+library, no network, deterministic, and fast (well under 2 seconds per
+snapshot).
